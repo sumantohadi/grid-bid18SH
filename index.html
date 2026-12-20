@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Grid Generator Bidpropam</title>
+  <link rel="manifest" href="manifest.json">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@700&display=swap" rel="stylesheet">
+  <style>
+    body { background-color: #0f172a; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; }
+    canvas { touch-action: none; cursor: grab; }
+    canvas:active { cursor: grabbing; }
+  </style>
+</head>
+<body class="min-h-screen p-3 md:p-6">
+
+  <div class="max-w-6xl mx-auto">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-700">
+      <div>
+        <h1 class="text-xl md:text-2xl font-bold text-yellow-400 tracking-wide">GRID GENERATOR BIDPROPAM</h1>
+        <p class="text-xs text-slate-400">Otomatisasi Dokumentasi Kegiatan</p>
+      </div>
+      <div id="statusBadge" class="text-xs px-3 py-1.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+        Memuat template...
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      
+      <!-- PREVIEW CANVAS (DI ATAS SAAT DIBUKA DI HP) -->
+      <div class="lg:col-span-7 lg:order-2 flex flex-col items-center">
+        <div class="w-full max-w-[600px] bg-slate-950 p-2 rounded-xl border border-slate-700 shadow-2xl">
+          <canvas id="previewCanvas" width="1080" height="1080" class="w-full h-auto rounded-lg block"></canvas>
+        </div>
+      </div>
+
+      <!-- PANEL KONTROL -->
+      <div class="lg:col-span-5 lg:order-1 space-y-4 bg-slate-800/80 p-4 rounded-xl border border-slate-700">
+        
+        <!-- 1. Judul -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label class="text-sm font-semibold text-yellow-400">1. Judul Kegiatan</label>
+            <div class="flex bg-slate-900 rounded-lg p-0.5 text-xs">
+              <button type="button" onclick="setTitleMode(2)" id="btnMode2" class="px-3 py-1 rounded-md bg-blue-600 text-white font-medium">2 Baris</button>
+              <button type="button" onclick="setTitleMode(3)" id="btnMode3" class="px-3 py-1 rounded-md text-slate-400 hover:text-white">3 Baris</button>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <input type="text" id="line1" oninput="renderCanvas()" placeholder="BARIS 1 (JUDUL UTAMA)" 
+              value="WEEKLY BRIEFING BIDPROPAM POLDA JATIM"
+              class="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-sm uppercase focus:outline-none focus:border-yellow-400">
+            
+            <input type="text" id="line2" oninput="renderCanvas()" placeholder="BARIS 2 (SUB-JUDUL / KETERANGAN)" 
+              class="hidden w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-sm uppercase focus:outline-none focus:border-yellow-400">
+            
+            <div class="flex gap-2">
+              <input type="text" id="lineDate" oninput="renderCanvas()" placeholder="TANGGAL KEGIATAN" 
+                class="flex-1 px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-sm uppercase focus:outline-none focus:border-yellow-400">
+              <input type="date" id="datePicker" onchange="applyDatePicker()" title="Pilih Tanggal"
+                class="w-11 px-1.5 py-2 bg-slate-900 border border-slate-600 rounded-lg text-sm text-slate-300 cursor-pointer">
+            </div>
+          </div>
+        </div>
+
+        <hr class="border-slate-700">
+
+        <!-- 2. Layout Grid -->
+        <div>
+          <label class="block text-sm font-semibold text-yellow-400 mb-2">2. Pilih Jumlah & Susunan Foto</label>
+          <select id="layoutSelect" onchange="changeLayout()" class="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-sm focus:outline-none focus:border-yellow-400">
+            <option value="4_grid" selected>4 Foto — Grid 2x2 (Standar)</option>
+            <option value="3_top1">3 Foto — 1 Besar Atas + 2 Bawah</option>
+            <option value="3_bot1">3 Foto — 2 Atas + 1 Besar Bawah</option>
+            <option value="2_vert">2 Foto — Tumpuk Atas & Bawah</option>
+            <option value="2_horiz">2 Foto — Sejajar Kiri & Kanan</option>
+          </select>
+        </div>
+
+        <!-- 3. Upload Foto -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label class="text-sm font-semibold text-yellow-400">3. Upload Foto</label>
+            <label class="text-xs bg-slate-700 hover:bg-slate-600 text-white px-2.5 py-1 rounded cursor-pointer transition">
+              + Pilih Sekaligus
+              <input type="file" id="multiUpload" accept="image/*" multiple class="hidden" onchange="handleMultiUpload(event)">
+            </label>
+          </div>
+          <div id="slotButtons" class="grid grid-cols-2 gap-2"></div>
+        </div>
+
+        <hr class="border-slate-700">
+
+        <!-- 4. Zoom & Geser -->
+        <div class="bg-slate-900/70 p-3 rounded-lg border border-slate-700">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-semibold text-slate-300">Atur Foto Aktif: <strong id="activeSlotLabel" class="text-yellow-400">Foto 1</strong></span>
+            <button type="button" onclick="resetActiveSlot()" class="text-xs text-blue-400 hover:underline">Reset Posisi</button>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="text-xs text-slate-400">Zoom</span>
+            <input type="range" id="zoomSlider" min="0.5" max="3" step="0.02" value="1" oninput="updateZoomFromSlider()" class="flex-1 accent-yellow-400">
+            <span id="zoomVal" class="text-xs text-slate-300 w-10 text-right">100%</span>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-1.5">Sentuh & geser langsung pada foto di preview untuk mengatur posisi.</p>
+        </div>
+
+        <!-- Tombol Download -->
+        <button type="button" id="btnDownload" onclick="downloadJPG()" 
+          class="w-full py-3.5 px-4 bg-yellow-500 hover:bg-yellow-400 active:scale-[0.99] text-slate-950 font-bold rounded-xl shadow-lg transition">
+          SIMPAN KE GALERI (DOWNLOAD JPG)
+        </button>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('previewCanvas');
+    const ctx = canvas.getContext('2d');
+    const W = 1080, H = 1080;
+    const GRID_Y = 472, GRID_H = H - GRID_Y, GAP = 5;
+
+    let templateImg = null;
+    let titleMode = 2;
+    let currentLayout = '4_grid';
+    let activeSlot = 0;
+
+    let slots = Array.from({ length: 4 }, () => ({
+      img: null, scale: 1, minScale: 1, offsetX: 0, offsetY: 0
+    }));
+
+    let isDragging = false, dragStartX = 0, dragStartY = 0;
+
+    function getGridRects(layout) {
+      const halfW = (W - GAP) / 2;
+      const halfH = (GRID_H - GAP) / 2;
+      switch (layout) {
+        case '2_vert': return [{ x: 0, y: GRID_Y, w: W, h: halfH }, { x: 0, y: GRID_Y + halfH + GAP, w: W, h: halfH }];
+        case '2_horiz': return [{ x: 0, y: GRID_Y, w: halfW, h: GRID_H }, { x: halfW + GAP, y: GRID_Y, w: halfW, h: GRID_H }];
+        case '3_top1': return [{ x: 0, y: GRID_Y, w: W, h: halfH }, { x: 0, y: GRID_Y + halfH + GAP, w: halfW, h: halfH }, { x: halfW + GAP, y: GRID_Y + halfH + GAP, w: halfW, h: halfH }];
+        case '3_bot1': return [{ x: 0, y: GRID_Y, w: halfW, h: halfH }, { x: halfW + GAP, y: GRID_Y, w: halfW, h: halfH }, { x: 0, y: GRID_Y + halfH + GAP, w: W, h: halfH }];
+        default: return [
+          { x: 0, y: GRID_Y, w: halfW, h: halfH },
+          { x: halfW + GAP, y: GRID_Y, w: halfW, h: halfH },
+          { x: 0, y: GRID_Y + halfH + GAP, w: halfW, h: halfH },
+          { x: halfW + GAP, y: GRID_Y + halfH + GAP, w: halfW, h: halfH }
+        ];
+      }
+    }
+
+    window.onload = async () => {
+      document.getElementById('datePicker').valueAsDate = new Date();
+      applyDatePicker();
+      buildSlotButtons();
+      await document.fonts.ready;
+
+      templateImg = new Image();
+      templateImg.onload = () => {
+        document.getElementById('statusBadge').innerText = 'Siap Digunakan';
+        document.getElementById('statusBadge').className = 'text-xs px-3 py-1.5 rounded-full bg-emerald-900/60 text-emerald-300 border border-emerald-700';
+        renderCanvas();
+      };
+      templateImg.onerror = () => {
+        document.getElementById('statusBadge').innerText = 'template.jpg tidak ditemukan';
+        renderCanvas();
+      };
+      templateImg.src = './template.jpg';
+    };
+
+    function applyDatePicker() {
+      const val = document.getElementById('datePicker').value;
+      if (!val) return;
+      const d = new Date(val + 'T00:00:00');
+      const hari = ['MINGGU', 'SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU'][d.getDay()];
+      const bulan = ['JANUARI', 'FEBRUARI', 'MARET', 'APRIL', 'MEI', 'JUNI', 'JULI', 'AGUSTUS', 'SEPTEMBER', 'OKTOBER', 'NOVEMBER', 'DESEMBER'][d.getMonth()];
+      document.getElementById('lineDate').value = `HARI ${hari}, ${d.getDate()} ${bulan} ${d.getFullYear()}`;
+      renderCanvas();
+    }
+
+    function setTitleMode(mode) {
+      titleMode = mode;
+      document.getElementById('line2').classList.toggle('hidden', mode === 2);
+      document.getElementById('btnMode2').className = mode === 2 ? 'px-3 py-1 rounded-md bg-blue-600 text-white font-medium' : 'px-3 py-1 rounded-md text-slate-400';
+      document.getElementById('btnMode3').className = mode === 3 ? 'px-3 py-1 rounded-md bg-blue-600 text-white font-medium' : 'px-3 py-1 rounded-md text-slate-400';
+      renderCanvas();
+    }
+
+    function changeLayout() {
+      currentLayout = document.getElementById('layoutSelect').value;
+      const rects = getGridRects(currentLayout);
+      if (activeSlot >= rects.length) activeSlot = 0;
+      rects.forEach((r, idx) => { if (slots[idx].img) fitImageToRect(idx, r); });
+      buildSlotButtons();
+      syncZoomUI();
+      renderCanvas();
+    }
+
+    function buildSlotButtons() {
+      const container = document.getElementById('slotButtons');
+      const count = getGridRects(currentLayout).length;
+      container.innerHTML = '';
+      for (let i = 0; i < count; i++) {
+        const hasImg = !!slots[i].img;
+        const div = document.createElement('div');
+        div.className = `flex items-center justify-between px-2.5 py-2 rounded-lg border text-xs cursor-pointer transition ${
+          i === activeSlot ? 'bg-blue-900/50 border-yellow-400' : 'bg-slate-900 border-slate-700'
+        }`;
+        div.onclick = () => selectSlot(i);
+        div.innerHTML = `
+          <span class="font-medium ${hasImg ? 'text-emerald-400' : 'text-slate-300'}">Foto ${i + 1} ${hasImg ? '✓' : ''}</span>
+          <label class="bg-slate-700 text-white px-2 py-1 rounded cursor-pointer" onclick="event.stopPropagation()">
+            Pilih <input type="file" accept="image/*" class="hidden" onchange="handleSingleUpload(event, ${i})">
+          </label>`;
+        container.appendChild(div);
+      }
+    }
+
+    function selectSlot(idx) { activeSlot = idx; buildSlotButtons(); syncZoomUI(); renderCanvas(); }
+    function handleSingleUpload(e, idx) { if (e.target.files[0]) loadImageToSlot(e.target.files[0], idx); }
+    function handleMultiUpload(e) {
+      const count = getGridRects(currentLayout).length;
+      Array.from(e.target.files).slice(0, count).forEach((file, idx) => loadImageToSlot(file, idx));
+    }
+
+    function loadImageToSlot(file, idx) {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          slots[idx].img = img;
+          const rects = getGridRects(currentLayout);
+          if (rects[idx]) fitImageToRect(idx, rects[idx]);
+          selectSlot(idx);
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function fitImageToRect(idx, rect) {
+      const img = slots[idx].img;
+      const baseScale = Math.max(rect.w / img.width, rect.h / img.height);
+      slots[idx].minScale = baseScale;
+      slots[idx].scale = baseScale;
+      slots[idx].offsetX = 0;
+      slots[idx].offsetY = 0;
+    }
+
+    function resetActiveSlot() {
+      const rects = getGridRects(currentLayout);
+      if (slots[activeSlot].img && rects[activeSlot]) {
+        fitImageToRect(activeSlot, rects[activeSlot]);
+        syncZoomUI();
+        renderCanvas();
+      }
+    }
+
+    function syncZoomUI() {
+      document.getElementById('activeSlotLabel').innerText = `Foto ${activeSlot + 1}`;
+      const s = slots[activeSlot];
+      const ratio = s.img ? (s.scale / s.minScale) : 1;
+      document.getElementById('zoomSlider').value = ratio.toFixed(2);
+      document.getElementById('zoomVal').innerText = Math.round(ratio * 100) + '%';
+    }
+
+    function updateZoomFromSlider() {
+      const s = slots[activeSlot];
+      if (!s.img) return;
+      const ratio = parseFloat(document.getElementById('zoomSlider').value);
+      s.scale = s.minScale * ratio;
+      document.getElementById('zoomVal').innerText = Math.round(ratio * 100) + '%';
+      renderCanvas();
+    }
+
+    function renderCanvas(isExport = false) {
+      ctx.clearRect(0, 0, W, H);
+      if (templateImg && templateImg.complete && templateImg.naturalWidth > 0) {
+        ctx.drawImage(templateImg, 0, 0, W, H);
+      } else {
+        ctx.fillStyle = '#0b1530';
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      drawTitles();
+
+      ctx.fillStyle = '#090e1a';
+      ctx.fillRect(0, GRID_Y - 4, W, GRID_H + 4);
+
+      const rects = getGridRects(currentLayout);
+      rects.forEach((r, idx) => {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(r.x, r.y, r.w, r.h);
+        ctx.clip();
+
+        const s = slots[idx];
+        if (s.img) {
+          const drawW = s.img.width * s.scale;
+          const drawH = s.img.height * s.scale;
+          ctx.drawImage(s.img, r.x + r.w / 2 + s.offsetX - drawW / 2, r.y + r.h / 2 + s.offsetY - drawH / 2, drawW, drawH);
+        } else {
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(r.x, r.y, r.w, r.h);
+          ctx.fillStyle = '#64748b';
+          ctx.font = 'bold 34px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`FOTO ${idx + 1}`, r.x + r.w / 2, r.y + r.h / 2);
+        }
+        ctx.restore();
+
+        if (!isExport && idx === activeSlot) {
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 6;
+          ctx.strokeRect(r.x + 3, r.y + 3, r.w - 6, r.h - 6);
+        }
+      });
+    }
+
+    function drawTitles() {
+      const l1 = document.getElementById('line1').value.trim().toUpperCase();
+      const l2 = document.getElementById('line2').value.trim().toUpperCase();
+      const lDate = document.getElementById('lineDate').value.trim().toUpperCase();
+
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#FFEE00';
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 4;
+
+      const maxWidth = W - 70;
+      if (titleMode === 2) {
+        drawFittedText(l1, W / 2, 345, 72, maxWidth);
+        drawFittedText(lDate, W / 2, 415, 44, maxWidth);
+      } else {
+        drawFittedText(l1, W / 2, 322, 64, maxWidth);
+        drawFittedText(l2, W / 2, 382, 44, maxWidth);
+        drawFittedText(lDate, W / 2, 434, 40, maxWidth);
+      }
+      ctx.restore();
+    }
+
+    function drawFittedText(text, x, y, startSize, maxWidth) {
+      if (!text) return;
+      let size = startSize;
+      ctx.font = `700 ${size}px 'Oswald', sans-serif`;
+      while (ctx.measureText(text).width > maxWidth && size > 20) {
+        size -= 2;
+        ctx.font = `700 ${size}px 'Oswald', sans-serif`;
+      }
+      ctx.fillText(text, x, y);
+    }
+
+    function getCanvasCoords(e) {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return { x: (clientX - rect.left) * (W / rect.width), y: (clientY - rect.top) * (H / rect.height) };
+    }
+
+    function startDrag(e) {
+      const pos = getCanvasCoords(e);
+      const hitIdx = getGridRects(currentLayout).findIndex(r => pos.x >= r.x && pos.x <= r.x + r.w && pos.y >= r.y && pos.y <= r.y + r.h);
+      if (hitIdx !== -1) {
+        selectSlot(hitIdx);
+        if (slots[hitIdx].img) {
+          isDragging = true;
+          dragStartX = pos.x - slots[hitIdx].offsetX;
+          dragStartY = pos.y - slots[hitIdx].offsetY;
+        }
+      }
+    }
+
+    function onDrag(e) {
+      if (!isDragging) return;
+      e.preventDefault();
+      const pos = getCanvasCoords(e);
+      slots[activeSlot].offsetX = pos.x - dragStartX;
+      slots[activeSlot].offsetY = pos.y - dragStartY;
+      renderCanvas();
+    }
+
+    canvas.addEventListener('mousedown', startDrag);
+    window.addEventListener('mousemove', onDrag);
+    window.addEventListener('mouseup', () => isDragging = false);
+    canvas.addEventListener('touchstart', startDrag, { passive: false });
+    window.addEventListener('touchmove', onDrag, { passive: false });
+    window.addEventListener('touchend', () => isDragging = false);
+
+    function downloadJPG() {
+      renderCanvas(true);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+      renderCanvas(false);
+
+      const judul = (document.getElementById('line1').value.trim() || 'DOKUMENTASI').replace(/[^a-zA-Z0-9 _-]/g, '');
+      const tgl = document.getElementById('datePicker').value || '';
+      const link = document.createElement('a');
+      link.download = `${tgl}_${judul}`.substring(0, 60) + '.jpg';
+      link.href = dataUrl;
+      link.click();
+    }
+  </script>
+</body>
+</html>
