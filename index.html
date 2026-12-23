@@ -58,7 +58,12 @@
             <input type="text" id="line2" oninput="renderCanvas()" placeholder="BARIS 2 (SUB-JUDUL / KETERANGAN)"
               class="hidden w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-sm uppercase focus:outline-none focus:border-yellow-400">
 
-            <div class="flex gap-2">
+            <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer w-fit py-1">
+              <input type="checkbox" id="useDate" checked onchange="toggleDate()" class="w-4 h-4 accent-yellow-400">
+              Gunakan tanggal
+            </label>
+
+            <div id="dateRow" class="flex gap-2">
               <input type="text" id="lineDate" oninput="renderCanvas()" placeholder="TANGGAL KEGIATAN"
                 class="flex-1 px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-sm uppercase focus:outline-none focus:border-yellow-400">
               <input type="date" id="datePicker" onchange="applyDatePicker()" title="Pilih Tanggal"
@@ -78,6 +83,7 @@
             <option value="3_bot1">3 Foto — 2 Atas + 1 Besar Bawah</option>
             <option value="2_vert">2 Foto — Tumpuk Atas & Bawah</option>
             <option value="2_horiz">2 Foto — Sejajar Kiri & Kanan</option>
+            <option value="1_full">1 Foto — Penuh</option>
           </select>
         </div>
 
@@ -163,6 +169,7 @@
       const halfW = (W - GAP) / 2;
       const halfH = (GRID_H - GAP) / 2;
       switch (layout) {
+        case '1_full': return [{ x: 0, y: GRID_Y, w: W, h: GRID_H }];
         case '2_vert': return [{ x: 0, y: GRID_Y, w: W, h: halfH }, { x: 0, y: GRID_Y + halfH + GAP, w: W, h: halfH }];
         case '2_horiz': return [{ x: 0, y: GRID_Y, w: halfW, h: GRID_H }, { x: halfW + GAP, y: GRID_Y, w: halfW, h: GRID_H }];
         case '3_top1': return [{ x: 0, y: GRID_Y, w: W, h: halfH }, { x: 0, y: GRID_Y + halfH + GAP, w: halfW, h: halfH }, { x: halfW + GAP, y: GRID_Y + halfH + GAP, w: halfW, h: halfH }];
@@ -203,6 +210,14 @@
       const hari = ['MINGGU', 'SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU'][d.getDay()];
       const bulan = ['JANUARI', 'FEBRUARI', 'MARET', 'APRIL', 'MEI', 'JUNI', 'JULI', 'AGUSTUS', 'SEPTEMBER', 'OKTOBER', 'NOVEMBER', 'DESEMBER'][d.getMonth()];
       document.getElementById('lineDate').value = `HARI ${hari}, ${d.getDate()} ${bulan} ${d.getFullYear()}`;
+      renderCanvas();
+    }
+
+    function toggleDate() {
+      const off = !document.getElementById('useDate').checked;
+      document.getElementById('lineDate').disabled = off;
+      document.getElementById('datePicker').disabled = off;
+      document.getElementById('dateRow').classList.toggle('opacity-40', off);
       renderCanvas();
     }
 
@@ -349,7 +364,8 @@
     function drawTitles() {
       const l1 = document.getElementById('line1').value.trim().toUpperCase();
       const l2 = document.getElementById('line2').value.trim().toUpperCase();
-      const lDate = document.getElementById('lineDate').value.trim().toUpperCase();
+      const useDate = document.getElementById('useDate').checked;
+      const lDate = useDate ? document.getElementById('lineDate').value.trim().toUpperCase() : '';
 
       ctx.save();
       ctx.textAlign = 'center';
@@ -360,7 +376,15 @@
       ctx.shadowOffsetY = 4;
 
       const maxWidth = W - 70;
-      if (titleMode === 2) {
+      if (!useDate) {
+        // Tanpa tanggal: judul dipusatkan di area judul
+        if (titleMode === 2) {
+          drawFittedText(l1, W / 2, 378, 72, maxWidth);
+        } else {
+          drawFittedText(l1, W / 2, l2 ? 348 : 378, 64, maxWidth);
+          drawFittedText(l2, W / 2, 415, 44, maxWidth);
+        }
+      } else if (titleMode === 2) {
         drawFittedText(l1, W / 2, 345, 72, maxWidth);
         drawFittedText(lDate, W / 2, 415, 44, maxWidth);
       } else {
