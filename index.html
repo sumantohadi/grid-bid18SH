@@ -108,10 +108,14 @@
           </div>
           <div class="flex items-center gap-3">
             <span class="text-xs text-slate-400">Zoom</span>
-            <input type="range" id="zoomSlider" min="0.5" max="3" step="0.02" value="1" oninput="updateZoomFromSlider()" class="flex-1 accent-yellow-400">
+            <input type="range" id="zoomSlider" min="1" max="3" step="0.02" value="1" oninput="updateZoomFromSlider()" class="flex-1 accent-yellow-400">
             <span id="zoomVal" class="text-xs text-slate-300 w-10 text-right">100%</span>
           </div>
-          <p class="text-[11px] text-slate-400 mt-1.5">Sentuh & geser langsung pada foto di preview untuk mengatur posisi.</p>
+          <div class="grid grid-cols-2 gap-2 mt-2">
+            <button type="button" onclick="rotateActiveSlot()" class="rounded-lg bg-slate-700 hover:bg-slate-600 py-2 text-xs font-semibold text-white">&#8635; Putar 90°</button>
+            <button type="button" id="btnSwap" onclick="toggleSwap()" class="rounded-lg bg-slate-700 hover:bg-slate-600 py-2 text-xs font-semibold text-white">&#8644; Tukar Posisi</button>
+          </div>
+          <p id="photoHint" class="text-[11px] text-slate-400 mt-1.5">Geser foto di preview untuk mengatur posisi. Cubit dengan dua jari untuk zoom.</p>
         </div>
 
         <!-- Tombol Download -->
@@ -159,10 +163,12 @@
     let lastExportUrl = null;
 
     let slots = Array.from({ length: 4 }, () => ({
-      img: null, scale: 1, minScale: 1, offsetX: 0, offsetY: 0
+      img: null, scale: 1, minScale: 1, offsetX: 0, offsetY: 0, rot: 0
     }));
 
-    let isDragging = false, dragStartX = 0, dragStartY = 0;
+    const pointers = new Map(); // jari / mouse yang sedang menekan preview
+    let gestureSlot = -1;
+    let swapFrom = -1;
 
     function getGridRects(layout) {
       const halfW = (W - GAP) / 2;
@@ -183,10 +189,15 @@
     }
 
     window.onload = async () => {
-      document.getElementById('datePicker').valueAsDate = new Date();
+      // Tanggal lokal perangkat (valueAsDate memakai UTC)
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      document.getElementById('datePicker').value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
       applyDatePicker();
       buildSlotButtons();
-      await document.fonts.ready;
+      // Gambar ulang kalau font baru selesai dimuat belakangan
+      document.fonts.addEventListener('loadingdone', () => renderCanvas());
+      try { await document.fonts.load("700 72px 'Oswald'"); } catch (_) {}
 
       templateImg = new Image();
       templateImg.crossOrigin = 'anonymous';
@@ -229,6 +240,8 @@
     }
 
     function changeLayout() {
+      setSwap(-1);
+      pointers.clear();
       currentLayout = document.getElementById('layoutSelect').value;
       const rects = getGridRects(currentLayout);
       if (activeSlot >= rects.length) activeSlot = 0;
@@ -258,7 +271,40 @@
       }
     }
 
-    function selectSlot(idx) { activeSlot = idx; buildSlotButtons(); syncZoomUI(); renderCanvas(); }
+    function selectSlot(idx) {
+      if (swapFrom !== -1 && swapFrom !== idx) swapSlots(swapFrom, idx);
+      activeSlot = idx; buildSlotButtons(); syncZoomUI(); renderCanvas();
+    }
+
+    function setSwap(idx) {
+      swapFrom = idx;
+      document.getElementById('btnSwap').innerHTML = idx === -1 ? '&#8644; Tukar Posisi' : 'Batal Tukar';
+      document.getElementById('photoHint').innerText = idx === -1
+        ? 'Geser foto di preview untuk mengatur posisi. Cubit dengan dua jari untuk zoom.'
+        : `Pilih kotak tujuan untuk menukar Foto ${idx + 1}.`;
+    }
+
+    function toggleSwap() {
+      if (swapFrom !== -1) setSwap(-1);
+      else if (slots[activeSlot].img) setSwap(activeSlot);
+      else alert('Pilih kotak yang sudah berisi foto dulu.');
+    }
+
+    function swapSlots(a, b) {
+      [slots[a], slots[b]] = [slots[b], slots[a]];
+      const rects = getGridRects(currentLayout);
+      [a, b].forEach(i => { if (slots[i].img) fitImageToRect(i, rects[i]); });
+      setSwap(-1);
+    }
+
+    function rotateActiveSlot() {
+      const s = slots[activeSlot];
+      if (!s.img) return;
+      s.rot = (s.rot + 1) % 4;
+      fitImageToRect(activeSlot, getGridRects(currentLayout)[activeSlot]);
+      syncZoomUI();
+      renderCanvas();
+    }
     function handleSingleUpload(e, idx) { if (e.target.files[0]) loadImageToSlot(e.target.files[0], idx); }
     function handleMultiUpload(e) {
       const count = getGridRects(currentLayout).length;
@@ -271,6 +317,8 @@
         const img = new Image();
         img.onload = () => {
           slots[idx].img = img;
+          slots[idx].rot = 0;
+          setSwap(-1);
           const rects = getGridRects(currentLayout);
           if (rects[idx]) fitImageToRect(idx, rects[idx]);
           selectSlot(idx);
@@ -280,13 +328,26 @@
       reader.readAsDataURL(file);
     }
 
+    // Ukuran foto setelah diputar
+    function rotatedSize(s) {
+      return s.rot % 2 ? { w: s.img.height, h: s.img.width } : { w: s.img.width, h: s.img.height };
+    }
+
     function fitImageToRect(idx, rect) {
-      const img = slots[idx].img;
-      const baseScale = Math.max(rect.w / img.width, rect.h / img.height);
-      slots[idx].minScale = baseScale;
-      slots[idx].scale = baseScale;
-      slots[idx].offsetX = 0;
-      slots[idx].offsetY = 0;
+      const s = slots[idx];
+      const size = rotatedSize(s);
+      s.minScale = s.scale = Math.max(rect.w / size.w, rect.h / size.h);
+      s.offsetX = 0;
+      s.offsetY = 0;
+    }
+
+    // Batasi posisi agar kotak selalu terisi penuh
+    function clampSlot(s, rect) {
+      const size = rotatedSize(s);
+      const maxX = Math.max(0, (size.w * s.scale - rect.w) / 2);
+      const maxY = Math.max(0, (size.h * s.scale - rect.h) / 2);
+      s.offsetX = Math.min(maxX, Math.max(-maxX, s.offsetX));
+      s.offsetY = Math.min(maxY, Math.max(-maxY, s.offsetY));
     }
 
     function resetActiveSlot() {
@@ -311,6 +372,7 @@
       if (!s.img) return;
       const ratio = parseFloat(document.getElementById('zoomSlider').value);
       s.scale = s.minScale * ratio;
+      clampSlot(s, getGridRects(currentLayout)[activeSlot]);
       document.getElementById('zoomVal').innerText = Math.round(ratio * 100) + '%';
       renderCanvas();
     }
@@ -340,7 +402,9 @@
         if (s.img) {
           const drawW = s.img.width * s.scale;
           const drawH = s.img.height * s.scale;
-          ctx.drawImage(s.img, r.x + r.w / 2 + s.offsetX - drawW / 2, r.y + r.h / 2 + s.offsetY - drawH / 2, drawW, drawH);
+          ctx.translate(r.x + r.w / 2 + s.offsetX, r.y + r.h / 2 + s.offsetY);
+          ctx.rotate(s.rot * Math.PI / 2);
+          ctx.drawImage(s.img, -drawW / 2, -drawH / 2, drawW, drawH);
         } else {
           ctx.fillStyle = '#1e293b';
           ctx.fillRect(r.x, r.y, r.w, r.h);
@@ -407,39 +471,63 @@
 
     function getCanvasCoords(e) {
       const rect = canvas.getBoundingClientRect();
-      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-      return { x: (clientX - rect.left) * (W / rect.width), y: (clientY - rect.top) * (H / rect.height) };
+      return { x: (e.clientX - rect.left) * (W / rect.width), y: (e.clientY - rect.top) * (H / rect.height) };
     }
 
-    function startDrag(e) {
+    function onPointerDown(e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
       const pos = getCanvasCoords(e);
-      const hitIdx = getGridRects(currentLayout).findIndex(r => pos.x >= r.x && pos.x <= r.x + r.w && pos.y >= r.y && pos.y <= r.y + r.h);
-      if (hitIdx !== -1) {
-        selectSlot(hitIdx);
-        if (slots[hitIdx].img) {
-          isDragging = true;
-          dragStartX = pos.x - slots[hitIdx].offsetX;
-          dragStartY = pos.y - slots[hitIdx].offsetY;
-        }
+      if (pointers.size === 0) {
+        const hit = getGridRects(currentLayout).findIndex(r => pos.x >= r.x && pos.x <= r.x + r.w && pos.y >= r.y && pos.y <= r.y + r.h);
+        if (hit === -1) return;
+        gestureSlot = hit;
+        selectSlot(hit);
+      }
+      if (pointers.size < 2) {
+        pointers.set(e.pointerId, pos);
+        canvas.setPointerCapture(e.pointerId);
       }
     }
 
-    function onDrag(e) {
-      if (!isDragging) return;
-      e.preventDefault();
-      const pos = getCanvasCoords(e);
-      slots[activeSlot].offsetX = pos.x - dragStartX;
-      slots[activeSlot].offsetY = pos.y - dragStartY;
+    function onPointerMove(e) {
+      if (!pointers.has(e.pointerId)) return;
+      const before = [...pointers.values()];
+      pointers.set(e.pointerId, getCanvasCoords(e));
+      const after = [...pointers.values()];
+      const s = slots[gestureSlot];
+      if (!s || !s.img) return;
+      const rect = getGridRects(currentLayout)[gestureSlot];
+
+      const mid = p => p.length === 2 ? { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 } : p[0];
+      const m0 = mid(before), m1 = mid(after);
+
+      if (after.length === 2) {
+        const dist = p => Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+        const d0 = dist(before);
+        if (d0 > 0) {
+          const scale = Math.min(s.minScale * 3, Math.max(s.minScale, s.scale * dist(after) / d0));
+          const k = scale / s.scale;
+          // Titik di antara dua jari tetap di tempatnya saat zoom
+          const cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
+          s.offsetX = m0.x - cx - (m0.x - cx - s.offsetX) * k;
+          s.offsetY = m0.y - cy - (m0.y - cy - s.offsetY) * k;
+          s.scale = scale;
+        }
+      }
+      s.offsetX += m1.x - m0.x;
+      s.offsetY += m1.y - m0.y;
+      clampSlot(s, rect);
+      syncZoomUI();
       renderCanvas();
     }
 
-    canvas.addEventListener('mousedown', startDrag);
-    window.addEventListener('mousemove', onDrag);
-    window.addEventListener('mouseup', () => isDragging = false);
-    canvas.addEventListener('touchstart', startDrag, { passive: false });
-    window.addEventListener('touchmove', onDrag, { passive: false });
-    window.addEventListener('touchend', () => isDragging = false);
+    function onPointerEnd(e) { pointers.delete(e.pointerId); }
+
+    canvas.addEventListener('pointerdown', onPointerDown);
+    canvas.addEventListener('pointermove', onPointerMove);
+    canvas.addEventListener('pointerup', onPointerEnd);
+    canvas.addEventListener('pointercancel', onPointerEnd);
+    canvas.addEventListener('lostpointercapture', onPointerEnd);
 
     function closeExportModal() {
       const modal = document.getElementById('exportModal');
