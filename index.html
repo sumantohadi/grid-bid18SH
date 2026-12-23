@@ -21,7 +21,6 @@
     <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-700">
       <div>
         <h1 class="text-xl md:text-2xl font-bold text-yellow-400 tracking-wide">GRID GENERATOR BIDPROPAM</h1>
-        <p class="text-xs text-slate-400">Otomatisasi Dokumentasi Kegiatan</p>
       </div>
       <div id="statusBadge" class="text-xs px-3 py-1.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
         Memuat template...
@@ -192,7 +191,7 @@
       templateImg = new Image();
       templateImg.crossOrigin = 'anonymous';
       templateImg.onload = () => {
-        document.getElementById('statusBadge').innerText = 'Siap Digunakan';
+        document.getElementById('statusBadge').innerText = 'By: SH';
         document.getElementById('statusBadge').className = 'text-xs px-3 py-1.5 rounded-full bg-emerald-900/60 text-emerald-300 border border-emerald-700';
         renderCanvas();
       };
