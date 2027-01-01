@@ -27,7 +27,14 @@
       </div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <!-- MENU FITUR -->
+    <div class="flex gap-1 mb-4 bg-slate-900 border border-slate-700 rounded-xl p-1 max-w-xl mx-auto">
+      <button type="button" id="tabGrid" onclick="showView('Grid')" class="flex-1 py-2.5 rounded-lg text-sm font-bold bg-yellow-500 text-slate-950">Grid Foto</button>
+      <button type="button" id="tabPdf" onclick="showView('Pdf')" class="flex-1 py-2.5 rounded-lg text-sm font-bold text-slate-400">Gabung PDF</button>
+    </div>
+
+    <!-- FITUR A: GRID FOTO -->
+    <div id="viewGrid" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
       <!-- PREVIEW CANVAS (DI ATAS SAAT DIBUKA DI HP) -->
       <div class="lg:col-span-7 lg:order-2 flex flex-col items-center">
@@ -127,10 +134,11 @@
           SIMPAN KE GALERI (DOWNLOAD JPG)
         </button>
 
-        <hr class="border-slate-700">
+      </div>
+    </div>
 
-        <!-- Gabung JPG ke PDF -->
-        <div class="space-y-2">
+        <!-- FITUR B: GABUNG JPG KE PDF -->
+    <div id="viewPdf" class="hidden max-w-xl mx-auto space-y-3 bg-slate-800/80 p-4 rounded-xl border border-slate-700">
           <div class="flex items-center justify-between">
             <label class="text-sm font-semibold text-yellow-400">Gabung JPG ke PDF</label>
             <label class="text-xs bg-slate-700 hover:bg-slate-600 text-white px-2.5 py-1 rounded cursor-pointer transition">
@@ -148,9 +156,6 @@
             BUAT PDF
           </button>
         </div>
-
-      </div>
-    </div>
   </div>
 
   <!-- MODAL EKSPOR KHUSUS / FALLBACK IPHONE -->
@@ -617,6 +622,16 @@
         modal.classList.remove('hidden');
         modal.classList.add('flex');
       }, 'image/jpeg', 0.92);
+    }
+
+    // ===== Menu fitur =====
+    function showView(name) {
+      ['Grid', 'Pdf'].forEach(v => {
+        const on = v === name;
+        document.getElementById('view' + v).classList.toggle('hidden', !on);
+        document.getElementById('tab' + v).className = 'flex-1 py-2.5 rounded-lg text-sm font-bold ' +
+          (on ? 'bg-yellow-500 text-slate-950' : 'text-slate-400');
+      });
     }
 
     // ===== Gabung JPG ke PDF =====
