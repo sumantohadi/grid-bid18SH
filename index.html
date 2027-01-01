@@ -62,6 +62,9 @@
               Gunakan tanggal
             </label>
 
+            <input type="text" id="lineFree" oninput="renderCanvas()" placeholder="BARIS 2 (TEKS BEBAS)"
+              class="hidden w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-sm uppercase focus:outline-none focus:border-yellow-400">
+
             <div id="dateRow" class="flex gap-2">
               <input type="text" id="lineDate" oninput="renderCanvas()" placeholder="TANGGAL KEGIATAN"
                 class="flex-1 px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-sm uppercase focus:outline-none focus:border-yellow-400">
@@ -223,11 +226,13 @@
       renderCanvas();
     }
 
+    // Tanpa tanggal, kolom tanggal diganti kolom teks bebas untuk baris terakhir
     function toggleDate() {
-      const off = !document.getElementById('useDate').checked;
-      document.getElementById('lineDate').disabled = off;
-      document.getElementById('datePicker').disabled = off;
-      document.getElementById('dateRow').classList.toggle('opacity-40', off);
+      const useDate = document.getElementById('useDate').checked;
+      document.getElementById('dateRow').classList.toggle('hidden', !useDate);
+      const free = document.getElementById('lineFree');
+      free.classList.toggle('hidden', useDate);
+      free.placeholder = `BARIS ${titleMode} (TEKS BEBAS)`;
       renderCanvas();
     }
 
@@ -236,7 +241,7 @@
       document.getElementById('line2').classList.toggle('hidden', mode === 2);
       document.getElementById('btnMode2').className = mode === 2 ? 'px-3 py-1 rounded-md bg-blue-600 text-white font-medium' : 'px-3 py-1 rounded-md text-slate-400';
       document.getElementById('btnMode3').className = mode === 3 ? 'px-3 py-1 rounded-md bg-blue-600 text-white font-medium' : 'px-3 py-1 rounded-md text-slate-400';
-      renderCanvas();
+      toggleDate();
     }
 
     function changeLayout() {
@@ -425,10 +430,9 @@
     }
 
     function drawTitles() {
-      const l1 = document.getElementById('line1').value.trim().toUpperCase();
-      const l2 = document.getElementById('line2').value.trim().toUpperCase();
+      const val = id => document.getElementById(id).value.trim().toUpperCase();
       const useDate = document.getElementById('useDate').checked;
-      const lDate = useDate ? document.getElementById('lineDate').value.trim().toUpperCase() : '';
+      const bottom = val(useDate ? 'lineDate' : 'lineFree');
 
       ctx.save();
       ctx.textAlign = 'center';
@@ -439,22 +443,13 @@
       ctx.shadowOffsetY = 4;
 
       const maxWidth = W - 70;
-      if (!useDate) {
-        // Tanpa tanggal: judul dipusatkan di area judul
-        if (titleMode === 2) {
-          drawFittedText(l1, W / 2, 378, 72, maxWidth);
-        } else {
-          drawFittedText(l1, W / 2, l2 ? 348 : 378, 64, maxWidth);
-          drawFittedText(l2, W / 2, 415, 44, maxWidth);
-        }
-      } else if (titleMode === 2) {
-        drawFittedText(l1, W / 2, 345, 72, maxWidth);
-        drawFittedText(lDate, W / 2, 415, 44, maxWidth);
-      } else {
-        drawFittedText(l1, W / 2, 322, 64, maxWidth);
-        drawFittedText(l2, W / 2, 382, 44, maxWidth);
-        drawFittedText(lDate, W / 2, 434, 40, maxWidth);
-      }
+      const rows = (titleMode === 2
+        ? [[val('line1'), 72], [bottom, 44]]
+        : [[val('line1'), 64], [val('line2'), 44], [bottom, 40]]
+      ).filter(([text]) => text);
+      // Posisi mengikuti jumlah baris yang terisi, supaya selalu di tengah
+      const ys = [[], [378], [345, 415], [322, 382, 434]][rows.length];
+      rows.forEach(([text, size], i) => drawFittedText(text, W / 2, ys[i], size, maxWidth));
       ctx.restore();
     }
 
