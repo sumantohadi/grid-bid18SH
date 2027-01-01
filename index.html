@@ -127,6 +127,28 @@
           SIMPAN KE GALERI (DOWNLOAD JPG)
         </button>
 
+        <hr class="border-slate-700">
+
+        <!-- Gabung JPG ke PDF -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-sm font-semibold text-yellow-400">Gabung JPG ke PDF</label>
+            <label class="text-xs bg-slate-700 hover:bg-slate-600 text-white px-2.5 py-1 rounded cursor-pointer transition">
+              + Tambah JPG
+              <input type="file" accept="image/jpeg,image/png" multiple class="hidden" onchange="addPdfFiles(event)">
+            </label>
+          </div>
+          <div id="pdfList" class="space-y-1"></div>
+          <select id="pdfPageSize" class="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-sm focus:outline-none focus:border-yellow-400">
+            <option value="image">Ukuran halaman mengikuti gambar</option>
+            <option value="a4">Kertas A4</option>
+          </select>
+          <button type="button" id="btnPdf" onclick="makePdf()" disabled
+            class="w-full py-3 px-4 bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white font-bold rounded-xl transition">
+            BUAT PDF
+          </button>
+        </div>
+
       </div>
     </div>
   </div>
@@ -595,6 +617,151 @@
         modal.classList.remove('hidden');
         modal.classList.add('flex');
       }, 'image/jpeg', 0.92);
+    }
+
+    // ===== Gabung JPG ke PDF =====
+    let pdfFiles = [];
+
+    function addPdfFiles(e) {
+      pdfFiles.push(...e.target.files);
+      e.target.value = '';
+      renderPdfList();
+    }
+
+    function movePdfFile(i, step) {
+      const j = i + step;
+      if (j < 0 || j >= pdfFiles.length) return;
+      [pdfFiles[i], pdfFiles[j]] = [pdfFiles[j], pdfFiles[i]];
+      renderPdfList();
+    }
+
+    function removePdfFile(i) { pdfFiles.splice(i, 1); renderPdfList(); }
+
+    function renderPdfList() {
+      const list = document.getElementById('pdfList');
+      list.innerHTML = '';
+      pdfFiles.forEach((file, i) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs';
+        const name = document.createElement('span');
+        name.className = 'flex-1 truncate';
+        name.textContent = `${i + 1}. ${file.name}`;
+        row.appendChild(name);
+        [['\u2191', 'Naikkan', () => movePdfFile(i, -1)],
+         ['\u2193', 'Turunkan', () => movePdfFile(i, 1)],
+         ['\u2715', 'Hapus', () => removePdfFile(i)]].forEach(([icon, title, action]) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.title = title;
+          btn.className = 'w-7 h-7 rounded bg-slate-700 text-white';
+          btn.textContent = icon;
+          btn.onclick = action;
+          row.appendChild(btn);
+        });
+        list.appendChild(row);
+      });
+      document.getElementById('btnPdf').disabled = pdfFiles.length === 0;
+    }
+
+    // Ubah file menjadi data JPG (orientasi foto mengikuti EXIF)
+    async function toPageImage(file) {
+      const url = URL.createObjectURL(file);
+      try {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        const k = Math.min(1, 2480 / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * k);
+        c.height = Math.round(img.naturalHeight * k);
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff';
+        g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(img, 0, 0, c.width, c.height);
+        const blob = await new Promise(done => c.toBlob(done, 'image/jpeg', 0.92));
+        return { data: new Uint8Array(await blob.arrayBuffer()), w: c.width, h: c.height };
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+
+    // Susun berkas PDF: satu gambar per halaman
+    function buildPdf(images, pageSize) {
+      const enc = new TextEncoder();
+      const parts = [], offsets = [];
+      let length = 0;
+      const add = chunk => {
+        const bytes = typeof chunk === 'string' ? enc.encode(chunk) : chunk;
+        parts.push(bytes);
+        length += bytes.length;
+      };
+      const obj = (id, head, stream) => {
+        offsets[id] = length;
+        add(`${id} 0 obj\n${head}\n`);
+        if (stream) { add('stream\n'); add(stream); add('\nendstream\n'); }
+        add('endobj\n');
+      };
+
+      add('%PDF-1.4\n');
+      obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+      obj(2, `<< /Type /Pages /Count ${images.length} /Kids [${images.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}] >>`);
+
+      images.forEach((im, i) => {
+        const page = 3 + i * 3;
+        let pw = im.w * 0.75, ph = im.h * 0.75, w = pw, h = ph, x = 0, y = 0;
+        if (pageSize === 'a4') {
+          const landscape = im.w > im.h;
+          pw = landscape ? 841.89 : 595.28;
+          ph = landscape ? 595.28 : 841.89;
+          const k = Math.min((pw - 40) / im.w, (ph - 40) / im.h);
+          w = im.w * k; h = im.h * k; x = (pw - w) / 2; y = (ph - h) / 2;
+        }
+        const content = `q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm /Im0 Do Q`;
+        obj(page, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw.toFixed(2)} ${ph.toFixed(2)}] /Resources << /XObject << /Im0 ${page + 2} 0 R >> >> /Contents ${page + 1} 0 R >>`);
+        obj(page + 1, `<< /Length ${content.length} >>`, content);
+        obj(page + 2, `<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.data.length} >>`, im.data);
+      });
+
+      const xref = length, count = 3 + images.length * 3;
+      add(`xref\n0 ${count}\n0000000000 65535 f \n`);
+      for (let id = 1; id < count; id++) add(`${String(offsets[id]).padStart(10, '0')} 00000 n \n`);
+      add(`trailer\n<< /Size ${count} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+      return new Blob(parts, { type: 'application/pdf' });
+    }
+
+    async function makePdf() {
+      const btn = document.getElementById('btnPdf');
+      btn.disabled = true;
+      btn.innerText = 'MEMBUAT PDF...';
+      try {
+        const images = [];
+        for (const file of pdfFiles) images.push(await toPageImage(file));
+        const blob = buildPdf(images, document.getElementById('pdfPageSize').value);
+        const fileName = `${document.getElementById('datePicker').value || 'DOKUMENTASI'}_Gabungan.pdf`;
+
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const file = new File([blob], fileName, { type: 'application/pdf' });
+        if (isIOS && navigator.canShare && navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({ files: [file], title: fileName });
+            return;
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+          }
+        }
+
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = fileName;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+      } catch (_) {
+        alert('Gagal membuat PDF. Pastikan semua file berupa gambar JPG atau PNG.');
+      } finally {
+        btn.innerText = 'BUAT PDF';
+        btn.disabled = pdfFiles.length === 0;
+      }
     }
   </script>
 </body>
